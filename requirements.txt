@@ -1,0 +1,10 @@
+# Direct dependencies. Exact versions of everything else are in constraints.txt.
+pyspark==3.5.3
+confluent-kafka==2.6.1
+websocket-client==1.8.0
+pandas==2.2.3
+numpy==1.26.4
+pyarrow==17.0.0
+scikit-learn==1.5.2
+streamlit==1.40.1
+plotly==5.24.1
