@@ -51,6 +51,8 @@ docker compose up -d --build --wait
 ```
 
 The first time takes several minutes because it downloads Kafka, Java and Spark. Later starts take seconds.
+This also starts the whale producer, which keeps sending on-chain transactions of 1 BTC or more to Kafka.
+If the build stops with `Read timed out`, a download failed: run the same command again.
 
 ## 4. Check that it works
 
@@ -72,6 +74,8 @@ still ready, because Coinbase is the backup for Binance.
 | What | Command |
 |---|---|
 | Start | `docker compose up -d --wait` |
+| See whether whale transactions come in | `docker compose logs -f whale-producer` (Ctrl+C to leave) |
+| Start the dashboard (then open http://localhost:8501) | `docker compose exec -d app streamlit run dashboard/app.py --server.address 0.0.0.0 --server.headless true` |
 | Run a script | `docker compose exec app python path/to/script.py` |
 | Watch messages arrive in Kafka | `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic trades` |
 | Stop (keeps your data) | `docker compose down` |
