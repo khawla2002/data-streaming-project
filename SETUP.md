@@ -51,6 +51,7 @@ docker compose up -d --build --wait
 ```
 
 The first time takes several minutes because it downloads Kafka, Java and Spark. Later starts take seconds.
+This also starts the trade producer, which keeps sending live trades to Kafka until you stop it.
 
 ## 4. Check that it works
 
@@ -72,6 +73,8 @@ still ready, because Coinbase is the backup for Binance.
 | What | Command |
 |---|---|
 | Start | `docker compose up -d --wait` |
+| See whether live trades come in | `docker compose logs -f trades-producer` (Ctrl+C to leave) |
+| Restart the trade producer after a code change | `docker compose restart trades-producer` |
 | Run a script | `docker compose exec app python path/to/script.py` |
 | Watch messages arrive in Kafka | `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic trades` |
 | Stop (keeps your data) | `docker compose down` |
