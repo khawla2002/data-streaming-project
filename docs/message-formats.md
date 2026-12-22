@@ -22,7 +22,7 @@ transaction happened (or was first seen), not when Spark processes it.
 | `source` | string | `binance` or `coinbase` |
 
 `side` on Binance: the field `m` says whether the buyer was the passive side, so `m = true` means `sell`
-and `m = false` means `buy`.
+and `m = false` means `buy`. Coinbase also reports the passive side, so the producer flips it.
 
 ## `whale_tx` (Khawla)
 

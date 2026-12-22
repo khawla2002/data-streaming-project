@@ -57,6 +57,20 @@ services:
       - .:/app              # code edits are visible in the container immediately
       - app-data:/data      # Spark checkpoints and results
 
+  # Live Bitcoin trades from the exchange to the topic `trades` (Ole)
+  trades-producer:
+    build: .
+    init: true
+    command: ["python", "producers/trades_producer.py"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - .:/app
+
   # Streams on-chain BTC transactions of >= 1 BTC into the topic whale_tx (Khawla)
   whale-producer:
     build: .
