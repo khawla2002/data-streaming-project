@@ -51,8 +51,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
-      - "127.0.0.1:8501:8501"  # Streamlit dashboard
-      - "127.0.0.1:4040:4040"  # Spark UI, while a job is running
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"  # Streamlit dashboard
+      - "127.0.0.1:${SPARK_UI_PORT:-4040}:4040"  # Spark UI, while a job is running
     volumes:
       - .:/app              # code edits are visible in the container immediately
       - app-data:/data      # Spark checkpoints and results
