@@ -41,8 +41,10 @@ branch (`khawla` here; Ole uses `ole`) and bring in the shared setup:
 git fetch origin
 git switch khawla
 git pull
-git merge origin/ole
+git merge origin/main
 ```
+
+Repeat these commands whenever something new has been added to `main`.
 
 ## 3. Start everything
 
@@ -89,7 +91,7 @@ Your code edits are visible in the container immediately. After a change to `req
    `KAFKA_BOOTSTRAP_SERVERS` variable.
 4. Save Spark checkpoints and results under `/data`, not in the project folder.
 5. Keep to the message formats in [docs/message-formats.md](docs/message-formats.md).
-6. Work on your own branch. `main` is only for the final version.
+6. Work on your own branch. `main` holds the shared setup, and later only tested pieces that you both agree on.
 
 ## Where things go
 
@@ -107,7 +109,7 @@ Your code edits are visible in the container immediately. After a change to `req
 | Problem | Fix |
 |---|---|
 | `failed to connect to the docker API` | Docker Desktop isn't running. Open it, wait, and try again. |
-| `port is already allocated` (8501 or 4040) | Another program or container uses that port. Find containers with `docker ps` and stop the one using it. |
+| `port is already allocated` (8501 or 4040) | Another program or container uses that port. Find containers with `docker ps` and stop the one using it, or copy `.env.example` to `.env` and choose another port there. |
 | A feed fails but Kafka and Spark are OK | Your network probably blocks it. Try another network, such as a phone hotspot. |
 | Kafka or Spark stops unexpectedly | Docker may be out of memory. Close other containers or give Docker more memory. |
 | Anything else | Look at `docker compose logs`. |
