@@ -57,6 +57,21 @@ services:
       - .:/app              # code edits are visible in the container immediately
       - app-data:/data      # Spark checkpoints and results
 
+  # Streams on-chain BTC transactions of >= 1 BTC into the topic whale_tx (Khawla)
+  whale-producer:
+    build: .
+    init: true
+    command: ["python", "producers/whale_producer.py"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      WHALE_MIN_BTC: "1"    # lowest threshold the dashboard slider offers
+    volumes:
+      - .:/app
+
 volumes:
   kafka-data:
   app-data:

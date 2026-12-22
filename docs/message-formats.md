@@ -37,5 +37,9 @@ and `m = false` means `buy`.
 | `amount_btc` | number | Sum of all outputs, in BTC |
 | `source` | string | `blockchain.info` or `mempool.space` |
 
+The producer sends every transaction of **at least 1 BTC** (`WHALE_MIN_BTC` in `docker-compose.yml`).
+What counts as a whale (1-100 BTC) is chosen later, on the dashboard. The Kafka message key is `tx_id`.
+`event_time` comes from the feed's `time` field, which has whole seconds only.
+
 The feeds report amounts in satoshi: 1 BTC = 100,000,000 satoshi. The sum of outputs includes change
 going back to the sender, so it can overstate how much really changed hands.
