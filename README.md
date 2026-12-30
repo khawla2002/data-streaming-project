@@ -3,8 +3,13 @@
 Streams live Bitcoin trades and large on-chain Bitcoin transfers through Kafka and Spark Structured
 Streaming, flags unusual minutes with machine learning, and shows the results on a live dashboard.
 
-Work in progress: `main` contains the shared setup. The streams, model and dashboard are being built on
-our own branches and will be added in small, working pieces.
+Work in progress. Working now:
+
+- Two producers that send live trades and on-chain transactions of 1 BTC or more to Kafka
+- A Spark job that cleans the trades and summarises them per minute
+- A dashboard that shows the whale transactions
+
+Still to come: the Spark job for whale transactions, the machine learning model, and the full dashboard.
 
 ## Setup
 
