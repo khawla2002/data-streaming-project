@@ -1,8 +1,12 @@
-"""Live dashboard. For now: the whale feed, with a slider for the whale threshold (1-100 BTC).
+"""Live dashboard. For now: the whale feed, with a slider for the whale size (10-100 BTC).
+
+The per-minute chart comes from the Spark job processing/whale_job.py (/data/whales_per_minute);
+the numbers at the top and the feed of latest transactions are read straight from Kafka.
 
 Run with: docker compose exec -d app streamlit run dashboard/app.py
 Then open http://localhost:8501
 """
+import glob
 import json
 import os
 import time
@@ -17,6 +21,7 @@ SERVERS = os.environ["KAFKA_BOOTSTRAP_SERVERS"]
 TOPIC = "whale_tx"
 REFRESH_SECONDS = 5
 MAX_MESSAGES = 50_000
+SPARK_RESULTS = "/data/whales_per_minute"
 
 st.set_page_config(page_title="Bitcoin whale monitor", layout="wide")
 
@@ -55,10 +60,24 @@ def read_whales(minutes):
     return frame.dropna(subset=["event_time", "amount_btc"]).drop_duplicates("tx_id")
 
 
+def read_minutes(threshold, minutes):
+    """Rows of the whale job for one whale size, for the last `minutes` minutes."""
+    files = glob.glob(f"{SPARK_RESULTS}/part-*.parquet")
+    columns = ["window_start", "whale_count", "btc_moved"]
+    if not files:
+        return pd.DataFrame(columns=columns)
+    since = pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=minutes)
+    frame = pd.read_parquet(files, filters=[("threshold_btc", "==", threshold)])
+    frame["window_start"] = pd.to_datetime(frame["window_start"], utc=True)
+    # A batch Spark had to redo can leave the same minute in two files
+    return (frame[frame["window_start"] >= since].drop_duplicates("window_start")[columns]
+            .sort_values("window_start"))
+
+
 st.title("Bitcoin whale monitor")
 
 with st.sidebar:
-    threshold = st.slider("Whale threshold (BTC)", min_value=1, max_value=100, value=100, step=1,
+    threshold = st.slider("Whale size (BTC)", min_value=10, max_value=100, value=100, step=10,
                           help="Only transactions moving at least this much BTC count as whales.")
     minutes = st.select_slider("Time range", options=[15, 30, 60, 180, 360], value=60,
                                format_func=lambda m: f"last {m} min" if m < 60 else f"last {m // 60} h")
@@ -79,21 +98,31 @@ def whale_panel():
     c2.metric("BTC moved by whales", f"{whales['amount_btc'].sum():,.1f}")
     c3.metric("Largest transaction", f"{whales['amount_btc'].max():,.1f} BTC" if len(whales) else "–")
 
+    try:
+        per_minute = read_minutes(threshold, minutes)
+    except Exception as error:
+        st.error(f"Could not read the results of the whale job: {error}")
+        per_minute = pd.DataFrame()
+    if per_minute.empty:
+        st.info("No per-minute results yet. Start the whale job "
+                "(`docker compose exec app python processing/whale_job.py`): "
+                "a minute appears about 6 minutes after it has ended.")
+    else:
+        # One bar slot per minute over the whole range, so the time axis stays fixed
+        now = pd.Timestamp.now(tz="UTC").floor("1min")
+        chart = px.bar(per_minute, x="window_start", y="btc_moved", hover_data=["whale_count"],
+                       range_x=[now - pd.Timedelta(minutes=minutes), now],
+                       labels={"window_start": "Minute (UTC)", "btc_moved": "BTC moved",
+                               "whale_count": "Whales"},
+                       title=f"BTC moved by whales (≥ {threshold} BTC) per minute, from Spark")
+        st.plotly_chart(chart, use_container_width=True)
+        st.caption("A minute appears about 6 minutes after it ends: the whale job waits 5 minutes "
+                   "for late transactions.")
+
     if whales.empty:
         st.info(f"No transactions of {threshold} BTC or more in this time range yet. "
-                "Lower the threshold or wait a little.")
+                "Lower the whale size or wait a little.")
     else:
-        # One row per minute over the whole range, so the time axis stays fixed
-        now = pd.Timestamp.now(tz="UTC").floor("1min")
-        all_minutes = pd.date_range(now - pd.Timedelta(minutes=minutes), now, freq="1min",
-                                    name="event_time")
-        per_minute = (whales.set_index("event_time").resample("1min")["amount_btc"]
-                      .agg(["count", "sum"]).reindex(all_minutes, fill_value=0).reset_index())
-        chart = px.bar(per_minute, x="event_time", y="sum", hover_data=["count"],
-                       labels={"event_time": "Minute (UTC)", "sum": "BTC moved", "count": "Whales"},
-                       title="BTC moved by whale transactions per minute")
-        st.plotly_chart(chart, use_container_width=True)
-
         st.subheader("Latest whale transactions")
         feed = whales.head(50).assign(
             time=lambda d: d["event_time"].dt.strftime("%H:%M:%S"),
