@@ -5,8 +5,8 @@ Run with: docker compose exec app python scripts/check_models.py
 import numpy as np
 import pandas as pd
 
-from ml.models import (PRICE_FEATURES, WHALE_FEATURES, WHALE_WAIT, StepByStepModel, accuracy,
-                       price_table, whale_table)
+from ml.models import (PRICE_FEATURES, WHALE_FEATURES, WHALE_SIZES, WHALE_WAIT, StepByStepModel,
+                       accuracy, price_table, whale_table)
 
 START = pd.Timestamp("2026-01-01", tz="UTC")
 MINUTE = pd.Timedelta(minutes=1)
@@ -56,30 +56,36 @@ def check_price():
 
 def check_whales():
     random = np.random.default_rng(1)
-    rows = []
-    for minute in range(400):
-        rows += [(minute, minute + int(random.integers(0, 3)), amount)
-                 for amount in random.exponential(20, 30) + 1]
-    rows += [(200, 200 + WHALE_WAIT, 1000.0), (200, 200 + WHALE_WAIT + 1, 5000.0)]   # just in time, too late
-    frame = pd.DataFrame(rows, columns=["minute", "arrived", "amount_btc"])
-    for name in ("minute", "arrived"):
-        frame[name] = START + frame[name] * MINUTE
+    amounts = [random.exponential(20, 30) + 1 for _ in range(400)]
+    amounts[200] = np.append(amounts[200], 1000.0)
+    # The same rows as processing/whale_job.py writes: one per minute and whale size
+    frame = pd.DataFrame([
+        {"window_start": START + minute * MINUTE, "threshold_btc": size,
+         "whale_count": (btc >= size).sum(), "btc_moved": btc[btc >= size].sum()}
+        for minute, btc in enumerate(amounts) for size in WHALE_SIZES])
 
-    big = whale_table(frame, 500)
-    assert np.isclose(np.expm1(big.loc[START + 200 * MINUTE, "log_btc"]), 1000)
-    assert big.loc[START + 100 * MINUTE, "log_btc"] == 0, "no whales must count as zero"
+    big = whale_table(frame, 100)
+    assert np.expm1(big.loc[START + 200 * MINUTE, "log_btc"]) > 999
+    assert (big["log_btc"] == 0).any(), "no whales must count as zero"
     everything = whale_table(frame, 10)
-    assert (everything["log_count"].dropna() >= whale_table(frame, 100)["log_count"].dropna()).all()
+    assert (everything["log_count"].dropna() >= big["log_count"].dropna()).all()
 
-    # The producer stops during minutes 250-259. Minutes that could miss late arrivals are left out.
-    gap = frame["arrived"].between(START + 250 * MINUTE, START + 259 * MINUTE)
-    minutes = set((whale_table(frame[~gap], 10)["log_btc"].dropna().index - START) // MINUTE)
-    assert 244 in minutes and not minutes & set(range(245, 261)) and 261 in minutes
+    # A row that Spark wrote twice must not count twice
+    pd.testing.assert_frame_equal(whale_table(pd.concat([frame, frame[-50:]]), 10), everything)
+
+    # The producer stops during minutes 250-259: the incomplete minutes around it are left out,
+    # and nothing is calculated across the gap
+    gap = frame["window_start"].between(START + 250 * MINUTE, START + 259 * MINUTE)
+    table = whale_table(frame[~gap], 10)
+    minutes = set((table["log_btc"].dropna().index - START) // MINUTE)
+    assert 248 in minutes and not minutes & set(range(249, 262)) and 262 in minutes
+    minutes = set((table["log_activity"].dropna().index - START) // MINUTE)
+    assert 248 in minutes and not minutes & set(range(249, 266)) and 266 in minutes
 
     result = StepByStepModel(WHALE_FEATURES, wait=WHALE_WAIT).update(everything)
     live = StepByStepModel(WHALE_FEATURES, wait=WHALE_WAIT)
     for end in range(50, 400, 11):
-        live.update(whale_table(frame[frame["arrived"] <= START + end * MINUTE], 10))
+        live.update(whale_table(frame[frame["window_start"] <= START + end * MINUTE], 10))
     pd.testing.assert_frame_equal(live.update(everything), result)
     count, model, simple = accuracy(result)
     # These whales are pure chance, so a much better score would mean the model is cheating

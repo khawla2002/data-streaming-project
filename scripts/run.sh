@@ -31,7 +31,7 @@ stop() {
   printf '\nStopping, this takes a few seconds. Your data is kept...\n'
   if docker_works; then
     # Let Spark finish properly before its container stops
-    docker compose exec -T app pkill -TERM -f '^python processing/trades_job.py' >/dev/null 2>&1 && sleep 5
+    docker compose exec -T app pkill -TERM -f '^python processing/(trades|whale)_job.py' >/dev/null 2>&1 && sleep 5
     docker compose stop >/dev/null 2>&1 || echo "Could not stop the containers. Check Docker Desktop."
   fi
   rm -f "$lock"
@@ -76,9 +76,11 @@ SECONDS=0
 
 echo "Running. Keep the lid open and the charger connected. Press Ctrl+C to stop."
 if [ "$mode" = predict ]; then
-  if ! docker compose exec -T app pgrep -f '^python processing/trades_job.py' >/dev/null; then
-    docker compose exec -d app sh -c 'exec python processing/trades_job.py > /data/trades_job.log 2>&1'
-  fi
+  for job in trades_job whale_job; do
+    if ! docker compose exec -T app pgrep -f "^python processing/$job.py" >/dev/null; then
+      docker compose exec -d app sh -c "exec python processing/$job.py > /data/$job.log 2>&1"
+    fi
+  done
   docker compose exec -T app python -m ml.predict "$@"
   echo "The models stopped by themselves."
   stop

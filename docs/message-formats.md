@@ -121,8 +121,9 @@ Empty values mean that the model was still learning, or that the outcome is not 
 
 - Models: Isolation Forest for the score, logistic regression for the chance. Both start after 60 usable minutes
   and are retrained after every 30 new minutes, only on minutes from the past.
-- A whale minute is complete 5 minutes after it ended, because the timestamps run behind. The prediction then covers
-  the 5 minutes after that, so minutes 6 to 10 after the row's minute.
+- The whale job writes a minute about 5.5 minutes after it ended. The prediction then covers the first 5 whole minutes
+  after that, so minutes 7 to 11 after the row's minute.
 - Minutes in which a producer started or stopped are skipped, and nothing is calculated across a gap.
 - An Isolation Forest is less sure about a minute in which only one value, such as the volume, is extreme.
-- For now the whale model reads `whale_tx` directly. It should use the Spark job for whales once that exists.
+- Both models only read the Spark results, not Kafka. A break of the whale feed shorter than a minute leaves no missing
+  minute, so the whale model can't see it and uses a count that is a bit too low.

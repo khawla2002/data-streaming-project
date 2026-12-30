@@ -1,35 +1,36 @@
 """Runs the price model and the whale model on the live data, and saves the results.
 
-Needs the Spark job (processing/trades_job.py) to be running. Easiest is to start everything with:
+Needs both Spark jobs (processing/trades_job.py and whale_job.py) to be running. Easiest is to
+start everything with:
     ./scripts/run.sh predict
 Results: /data/predictions/price.parquet and whales.parquet, described in docs/message-formats.md.
 """
 import argparse
 import glob
-import json
 import os
 import signal
 import threading
 
 import pandas as pd
-from confluent_kafka import Consumer, TopicPartition
 
 from ml.models import (MIN_TRAINING, PRICE_FEATURES, WHALE_FEATURES, WHALE_SIZES, WHALE_WAIT,
                        StepByStepModel, accuracy, price_table, whale_table)
 
 TRADES = "/data/trades_per_minute"
+WHALES = "/data/whales_per_minute"
 OUTPUT = "/data/predictions"
 CHECK_EVERY = 10   # seconds
 
 
-class TradeMinutes:
-    """Reads the files of the Spark job, each file once."""
+class SparkMinutes:
+    """Reads the result files of one Spark job, each file once."""
 
-    def __init__(self):
+    def __init__(self, folder):
+        self.folder = folder
         self.files = {}
 
     def read(self):
-        for path in glob.glob(f"{TRADES}/*.parquet"):
+        for path in glob.glob(f"{self.folder}/*.parquet"):
             if path not in self.files:
                 try:
                     self.files[path] = pd.read_parquet(path)
@@ -41,44 +42,6 @@ class TradeMinutes:
         rows = pd.concat(filled, ignore_index=True)
         rows["window_start"] = pd.to_datetime(rows["window_start"], utc=True)
         return rows
-
-
-class WhaleTransactions:
-    """Reads the topic `whale_tx`, each message once.
-
-    To be replaced by the per-minute results of the Spark job for whales once that exists.
-    """
-
-    def __init__(self):
-        self.kafka = Consumer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP_SERVERS"],
-                               "group.id": "whale-model", "enable.auto.commit": False})
-        self.partition = TopicPartition("whale_tx", 0)
-        start, _ = self.kafka.get_watermark_offsets(self.partition, timeout=10)
-        self.kafka.assign([TopicPartition("whale_tx", 0, start)])
-        self.position = start
-        self.rows = {}
-
-    def read(self):
-        _, end = self.kafka.get_watermark_offsets(self.partition, timeout=10)
-        while self.position < end:
-            messages = self.kafka.consume(5000, timeout=5)
-            if not messages:
-                break
-            for message in messages:
-                if message.error():
-                    continue
-                self.position = message.offset() + 1
-                try:
-                    tx = json.loads(message.value())
-                    row = (pd.Timestamp(tx["event_time"]).floor("min"),
-                           pd.Timestamp(message.timestamp()[1], unit="ms", tz="UTC").floor("min"),
-                           float(tx["amount_btc"]))
-                    self.rows.setdefault(tx["tx_id"], row)
-                except (ValueError, KeyError, TypeError):
-                    continue
-        if not self.rows:
-            return None
-        return pd.DataFrame(self.rows.values(), columns=["minute", "arrived", "amount_btc"])
 
 
 def save(frame, name):
@@ -113,7 +76,7 @@ def main():
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stopping.set())
 
-    trades, whales = TradeMinutes(), WhaleTransactions()
+    trades, whales = SparkMinutes(TRADES), SparkMinutes(WHALES)
     price_model = StepByStepModel(PRICE_FEATURES)
     whale_models = {size: StepByStepModel(WHALE_FEATURES, wait=WHALE_WAIT) for size in WHALE_SIZES}
     price_minutes = whale_minutes = 0

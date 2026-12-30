@@ -21,12 +21,12 @@ RETRAIN_EVERY = 30   # minutes
 UNUSUAL_FROM = 98    # a minute is unusual if it is stranger than 98% of the minutes learned from
 
 WHALE_SIZES = range(10, 101, 10)   # BTC
-# Transactions arrive with timestamps up to a few minutes old, so a minute is only complete later
-WHALE_WAIT = 5
+# The Spark job writes a minute about 5.5 minutes after it ended, because it waits for late transactions
+WHALE_WAIT = 6
 
 PRICE_FEATURES = ["return_pct", "range_pct", "volatility_pct", "log_volume", "log_trades",
                   "buy_share", "activity"]
-WHALE_FEATURES = ["log_count", "log_btc", "log_largest", "log_activity"]
+WHALE_FEATURES = ["log_count", "log_btc", "log_activity"]
 
 
 def on_every_minute(frame):
@@ -56,29 +56,21 @@ def price_table(trades):
     })
 
 
-def whale_table(transactions, size):
-    """Features per minute for transactions of at least `size` BTC.
-
-    `transactions` needs the columns minute (of the event time), arrived (minute in which Kafka
-    received it) and amount_btc, and holds all transactions of 1 BTC or more.
-    """
-    arrived = pd.DatetimeIndex(transactions["arrived"].unique())
-    minutes = pd.DatetimeIndex(transactions["minute"].unique()).sort_values()
-    # Complete = the producer was running from the minute before until the waiting time was over
-    complete = minutes + (WHALE_WAIT + 1) * MINUTE <= arrived.max()
-    for offset in range(-1, WHALE_WAIT + 1):
-        complete &= (minutes + offset * MINUTE).isin(arrived)
-
-    in_time = transactions["arrived"] <= transactions["minute"] + WHALE_WAIT * MINUTE
-    whales = transactions[in_time & (transactions["amount_btc"] >= size)]
-    per_minute = (whales.groupby("minute")["amount_btc"].agg(["count", "sum", "max"])
-                  .reindex(minutes[complete], fill_value=0))   # no whales is a real zero
-    w = on_every_minute(per_minute)
-    activity = w["sum"].rolling(HORIZON).sum()
+def whale_table(whales, size):
+    """Features per minute for one whale size, from the rows of /data/whales_per_minute."""
+    w = whales[whales["threshold_btc"] == size]
+    w = w.drop_duplicates("window_start").set_index("window_start").sort_index()
+    known = w.index
+    # A minute without whales has a row with zeros, so a missing row means the producer was not
+    # running. Around such a gap the minutes are incomplete: one before it, and two after it because
+    # the first transactions after a start carry older times. The newest minute is kept, as for prices.
+    complete = ((known - MINUTE).isin(known) & (known - 2 * MINUTE).isin(known)
+                & ((known + MINUTE).isin(known) | (known == known.max())))
+    w = on_every_minute(w.loc[complete, ["whale_count", "btc_moved"]])
+    activity = w["btc_moved"].rolling(HORIZON).sum()
     return pd.DataFrame({
-        "log_count": np.log1p(w["count"]),
-        "log_btc": np.log1p(w["sum"]),
-        "log_largest": np.log1p(w["max"]),
+        "log_count": np.log1p(w["whale_count"]),
+        "log_btc": np.log1p(w["btc_moved"]),
         "log_activity": np.log1p(activity),
         "activity": activity,
     })
