@@ -7,10 +7,11 @@ Work in progress. Working now:
 
 - Two producers that send live trades and on-chain transactions of 1 BTC or more to Kafka
 - A Spark job that cleans the trades and summarises them per minute
+- A Spark job that counts whale transactions and the BTC they move per minute, for whale sizes of 10 to 100 BTC
 - A price model and a whale model that score every minute and predict the next 5 minutes (proof of concept)
-- A dashboard that shows the whale transactions
+- A dashboard that shows the whale transactions, with a slider for the whale size
 
-Still to come: the Spark job for whale transactions, and the full dashboard with the model results.
+Still to come: the full dashboard with the prices and the model results.
 
 ## Setup
 

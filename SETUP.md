@@ -85,6 +85,8 @@ still ready, because Coinbase is the backup for Binance.
 | Test the models with made-up data | `docker compose exec app python scripts/check_models.py` |
 | Run the Spark job for trades (Ctrl+C to stop) | `docker compose exec app python processing/trades_job.py` |
 | Test the Spark job for trades with made-up data | `docker compose exec app python scripts/check_trades_job.py` |
+| Run the Spark job for whale transactions (Ctrl+C to stop) | `docker compose exec app python processing/whale_job.py` |
+| Test the Spark job for whale transactions with made-up data | `docker compose exec app python scripts/check_whale_job.py` |
 | Restart the trade producer after a code change | `docker compose restart trades-producer` |
 | Run a script | `docker compose exec app python path/to/script.py` |
 | Watch messages arrive in Kafka | `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic trades` |

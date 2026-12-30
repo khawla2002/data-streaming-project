@@ -38,7 +38,7 @@ and `m = false` means `buy`. Coinbase also reports the passive side, so the prod
 | `source` | string | `blockchain.info` or `mempool.space` |
 
 The producer sends every transaction of **at least 1 BTC** (`WHALE_MIN_BTC` in `docker-compose.yml`).
-What counts as a whale (1-100 BTC) is chosen later, on the dashboard. The Kafka message key is `tx_id`.
+What counts as a whale (10-100 BTC, in steps of 10) is chosen on the dashboard. The Kafka message key is `tx_id`.
 `event_time` comes from the feed's `time` field, which has whole seconds only.
 
 The feeds report amounts in satoshi: 1 BTC = 100,000,000 satoshi. The sum of outputs includes change
@@ -71,6 +71,33 @@ Trades are dropped when they:
 - have an unknown `side` or `source`
 - have a time more than 1 minute after Kafka received them
 - are a repeat of an earlier trade (same `source` and `trade_id`)
+- arrive too late: their minute was already final
+
+## `/data/whales_per_minute` (Khawla)
+
+Parquet files written by `processing/whale_job.py`, with 10 rows per minute: one for each whale size
+(10, 20, ... 100 BTC). The dashboard slider picks one of these sizes. A minute appears once a transaction
+arrives that is at least 5 minutes past its end, and never changes after that. Minutes without any
+transaction of 1 BTC or more have no rows; a size without whales in that minute has a count of 0.
+
+| Column | Meaning |
+|---|---|
+| `window_start`, `window_end` | The minute, in UTC |
+| `threshold_btc` | Whale size: transactions of at least this many BTC count (10, 20, ... 100) |
+| `whale_count` | Number of whale transactions |
+| `btc_moved` | Sum of their `amount_btc` (0 if there were none) |
+
+The watermark is 5 minutes, not 10 seconds as for trades, because the feed's `event_time` runs about
+100 seconds behind the moment Kafka receives the transaction.
+
+Transactions are dropped when they:
+
+- can't be read, or miss a field
+- have an empty `tx_id`
+- have an amount that is zero, negative or more than 21 million BTC
+- have an unknown `source`
+- have a time more than 1 minute after Kafka received them
+- are a repeat of an earlier transaction (same `tx_id`)
 - arrive too late: their minute was already final
 
 # Model results
