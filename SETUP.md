@@ -80,6 +80,9 @@ still ready, because Coinbase is the backup for Binance.
 | See whether whale transactions come in | `docker compose logs -f whale-producer` (Ctrl+C to leave) |
 | Start the dashboard (then open http://localhost:8501) | `docker compose exec -d app streamlit run dashboard/app.py --server.address 0.0.0.0 --server.headless true` |
 | See whether live trades come in | `docker compose logs -f trades-producer` (Ctrl+C to leave) |
+| Collect data until you press Ctrl+C (keeps a Mac awake) | `./scripts/run.sh collect` |
+| Collect data and run Spark and the models until Ctrl+C | `./scripts/run.sh predict` |
+| Test the models with made-up data | `docker compose exec app python scripts/check_models.py` |
 | Run the Spark job for trades (Ctrl+C to stop) | `docker compose exec app python processing/trades_job.py` |
 | Test the Spark job for trades with made-up data | `docker compose exec app python scripts/check_trades_job.py` |
 | Restart the trade producer after a code change | `docker compose restart trades-producer` |
@@ -108,7 +111,7 @@ Your code edits are visible in the container immediately. After a change to `req
 |---|---|
 | `producers/` | Scripts that read the live feeds and send to Kafka |
 | `processing/` | Spark jobs |
-| `ml/` | Anomaly detection |
+| `ml/` | Price model and whale model |
 | `dashboard/` | Streamlit app, at http://localhost:8501 once it exists |
 | `scripts/` | Helper scripts, such as the setup check |
 | `docs/` | Message formats and notes |
