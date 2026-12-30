@@ -99,3 +99,31 @@ Transactions are dropped when they:
 - have a time more than 1 minute after Kafka received them
 - are a repeat of an earlier transaction (same `tx_id`)
 - arrive too late: their minute was already final
+
+# Model results
+
+`ml/predict.py` writes two Parquet files, with one row per minute: `/data/predictions/price.parquet` (Ole) and
+`/data/predictions/whales.parquet`. The whale file also has a column `whale_size` (10, 20, ... 100 BTC), and holds
+separate results for each size. Read the file again to refresh: it is always replaced as a whole.
+
+| Column | Meaning |
+|---|---|
+| `minute` | Start of the minute, in UTC |
+| `unusual_score` | 0 to 100: the share of earlier minutes that were less unusual than this one |
+| `is_unusual` | True from a score of 98 |
+| `chance_active` | Predicted chance (0 to 1) of more activity than usual in the next 5 minutes |
+| `usual_activity` | What counted as usual at that moment: the median of the minutes learned from |
+| `actual_activity`, `was_active` | What really happened, filled in afterwards |
+| `simple_guess` | "It stays like the last 5 minutes", to compare the model with |
+
+Activity is the distance between the highest and lowest price in % (price), or the BTC moved by whales (whales).
+Empty values mean that the model was still learning, or that the outcome is not known yet.
+
+- Models: Isolation Forest for the score, logistic regression for the chance. Both start after 60 usable minutes
+  and are retrained after every 30 new minutes, only on minutes from the past.
+- The whale job writes a minute about 5.5 minutes after it ended. The prediction then covers the first 5 whole minutes
+  after that, so minutes 7 to 11 after the row's minute.
+- Minutes in which a producer started or stopped are skipped, and nothing is calculated across a gap.
+- An Isolation Forest is less sure about a minute in which only one value, such as the volume, is extreme.
+- Both models only read the Spark results, not Kafka. A break of the whale feed shorter than a minute leaves no missing
+  minute, so the whale model can't see it and uses a count that is a bit too low.

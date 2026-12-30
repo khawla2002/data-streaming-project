@@ -19,6 +19,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # A typo in a topic name should fail, not silently create a new topic
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # Keep collected data for 30 days instead of 7, so the models can learn from all of it
+      KAFKA_LOG_RETENTION_HOURS: 720
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
